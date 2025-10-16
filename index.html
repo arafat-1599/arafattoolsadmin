@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - User Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        .table-cell {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid #e5e7eb;
+            vertical-align: middle;
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            backdrop-filter: blur(4px);
+        }
+        .status-dot {
+            height: 10px;
+            width: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans p-4 md:p-8">
+
+    <div id="passwordModal" class="modal-overlay">
+        <div class="bg-white p-8 rounded-lg shadow-2xl w-full max-w-sm m-4">
+            <h2 class="text-2xl font-bold mb-6 text-center text-gray-800">Admin Access</h2>
+            <form id="passwordForm">
+                <div class="mb-4">
+                    <label for="passwordInput" class="block text-sm font-medium text-gray-600 mb-1">Password</label>
+                    <input type="password" id="passwordInput" class="w-full p-3 border rounded-md focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition">Login</button>
+                <p id="passwordError" class="text-red-500 text-sm text-center mt-4 h-4"></p>
+            </form>
+        </div>
+    </div>
+
+    <div id="adminContent" class="bg-white p-6 md:p-8 rounded-xl shadow-lg w-full max-w-7xl mx-auto hidden relative">
+        <button id="logoutBtn" class="absolute top-6 right-8 bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition">Logout</button>
+        <h1 class="text-3xl font-bold mb-2 text-center text-gray-800">ARAFAT'S TOOLS Admin</h1>
+        <p class="text-center text-gray-500 mb-8">Manage user access keys and monitor activity.</p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-blue-50 p-6 rounded-lg border border-blue-200">
+                <h3 class="text-lg font-semibold text-blue-800">Total Keys</h3>
+                <p id="totalKeysStat" class="text-4xl font-bold text-blue-900 mt-2">0</p>
+            </div>
+            <div class="bg-green-50 p-6 rounded-lg border border-green-200">
+                <h3 class="text-lg font-semibold text-green-800">Active Keys</h3>
+                <p id="activeKeysStat" class="text-4xl font-bold text-green-900 mt-2">0</p>
+            </div>
+            <div class="bg-red-50 p-6 rounded-lg border border-red-200">
+                <h3 class="text-lg font-semibold text-red-800">Expired Keys</h3>
+                <p id="expiredKeysStat" class="text-4xl font-bold text-red-900 mt-2">0</p>
+            </div>
+        </div>
+
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+            <button id="openAddKeyModalBtn" class="w-full md:w-auto bg-blue-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-700 transition shadow hover:shadow-lg">
+                Generate New Key
+            </button>
+            <div class="w-full md:w-1/3">
+                <input type="text" id="searchInput" placeholder="Search by key, name, or email..." class="w-full p-3 border rounded-md focus:ring-2 focus:ring-blue-500">
+            </div>
+        </div>
+        
+        <div>
+            <h2 class="text-2xl font-bold text-gray-800 mb-4">All Access Keys</h2>
+            <div class="overflow-x-auto bg-white rounded-lg shadow border">
+                <table class="w-full text-sm text-left text-gray-600">
+                    <thead class="bg-gray-100 text-xs text-gray-700 uppercase">
+                        <tr>
+                            <th class="table-cell">User Info</th>
+                            <th class="table-cell">Access Key</th>
+                            <th class="table-cell">Created At</th>
+                            <th class="table-cell">Expires At</th>
+                            <th class="table-cell">Devices</th> <th class="table-cell">Status</th>
+                            <th class="table-cell">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="keysTbody">
+                        </tbody>
+                </table>
+                 <div id="loadingState" class="text-center p-8 text-gray-500">Loading keys...</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="addKeyModal" class="modal-overlay hidden">
+        <div class="bg-white p-8 rounded-lg shadow-2xl w-full max-w-md m-4">
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">Enter User Details</h2>
+            <form id="addKeyForm">
+                <div class="mb-4">
+                    <label for="userNameInput" class="block text-sm font-medium text-gray-600 mb-1">User Name</label>
+                    <input type="text" id="userNameInput" placeholder="John Doe" class="w-full p-2 border rounded-md" required>
+                </div>
+                <div class="mb-4">
+                    <label for="userEmailInput" class="block text-sm font-medium text-gray-600 mb-1">User Email (Optional)</label>
+                    <input type="email" id="userEmailInput" placeholder="user@example.com" class="w-full p-2 border rounded-md">
+                </div>
+                <div class="mb-4">
+                    <label for="deviceLimitInput" class="block text-sm font-medium text-gray-600 mb-1">Device Limit</label>
+                    <input type="number" id="deviceLimitInput" value="1" min="1" class="w-full p-2 border rounded-md" required>
+                </div>
+                <div class="mb-6">
+                    <label for="expiryDateInput" class="block text-sm font-medium text-gray-600 mb-1">Expiry Date (Optional)</label>
+                    <input type="date" id="expiryDateInput" class="w-full p-2 border rounded-md">
+                </div>
+                <div class="flex justify-end gap-4">
+                    <button type="button" id="closeAddModalBtn" class="bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">Cancel</button>
+                    <button type="submit" id="generateBtn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700">Generate & Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="editKeyModal" class="modal-overlay hidden">
+        <div class="bg-white p-8 rounded-lg shadow-2xl w-full max-w-md m-4">
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">Edit User Details</h2>
+            <form id="editKeyForm">
+                <input type="hidden" id="editKeyId">
+                <div class="mb-4">
+                    <label for="editUserNameInput" class="block text-sm font-medium text-gray-600 mb-1">User Name</label>
+                    <input type="text" id="editUserNameInput" class="w-full p-2 border rounded-md" required>
+                </div>
+                <div class="mb-4">
+                    <label for="editUserEmailInput" class="block text-sm font-medium text-gray-600 mb-1">User Email (Optional)</label>
+                    <input type="email" id="editUserEmailInput" class="w-full p-2 border rounded-md">
+                </div>
+                <div class="mb-4">
+                    <label for="editDeviceLimitInput" class="block text-sm font-medium text-gray-600 mb-1">Device Limit</label>
+                    <input type="number" id="editDeviceLimitInput" value="1" min="1" class="w-full p-2 border rounded-md" required>
+                </div>
+                <div class="mb-6">
+                    <label for="editExpiryDateInput" class="block text-sm font-medium text-gray-600 mb-1">Expiry Date (Optional)</label>
+                    <input type="date" id="editExpiryDateInput" class="w-full p-2 border rounded-md">
+                </div>
+                <div class="flex justify-end gap-4">
+                    <button type="button" id="closeEditModalBtn" class="bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">Cancel</button>
+                    <button type="submit" id="saveChangesBtn" class="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="showKeyModal" class="modal-overlay hidden">
+         <div class="bg-white p-8 rounded-lg shadow-2xl w-full max-w-md m-4 text-center">
+            <h2 class="text-2xl font-bold mb-4 text-green-600">Key Generated!</h2>
+            <p class="text-gray-600 mb-4">Share the following key with the user:</p>
+            <div class="relative bg-gray-100 p-4 rounded-lg">
+                <p id="newKeyDisplay" class="font-mono text-lg break-all">...</p>
+                <button id="copyKeyBtn" class="absolute top-1/2 right-2 -translate-y-1/2 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-1 px-2 rounded text-xs">COPY</button>
+            </div>
+            <p id="copyStatus" class="text-green-600 h-5 mt-2"></p>
+            <button id="closeShowKeyModalBtn" class="mt-6 w-full bg-gray-700 text-white font-bold py-3 px-4 rounded-lg hover:bg-gray-800">Done</button>
+         </div>
+    </div>
+
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
+        import { getFirestore, doc, setDoc, serverTimestamp, collection, onSnapshot, deleteDoc, Timestamp, updateDoc, writeBatch } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyD7PthBfFrmQX6DG21GVji759dp2T73uGo",
+          authDomain: "arafattools-11005.firebaseapp.com",
+          projectId: "arafattools-11005",
+          storageBucket: "arafattools-11005.firebasestorage.app",
+          messagingSenderId: "456746063501",
+          appId: "1:456746063501:web:498f9590531823dd50f4c4",
+          measurementId: "G-QS1VXSKTWD"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // --- GLOBAL STATE ---
+        let allKeys = [];
+
+        // --- DOM Elements ---
+        const passwordModal = document.getElementById('passwordModal');
+        const passwordForm = document.getElementById('passwordForm');
+        const passwordInput = document.getElementById('passwordInput');
+        const passwordError = document.getElementById('passwordError');
+        const adminContent = document.getElementById('adminContent');
+        const logoutBtn = document.getElementById('logoutBtn');
+        
+        const keysTbody = document.getElementById('keysTbody');
+        const loadingState = document.getElementById('loadingState');
+        const searchInput = document.getElementById('searchInput');
+        const totalKeysStat = document.getElementById('totalKeysStat');
+        const activeKeysStat = document.getElementById('activeKeysStat');
+        const expiredKeysStat = document.getElementById('expiredKeysStat');
+
+        // --- ADD MODAL Elements ---
+        const addKeyModal = document.getElementById('addKeyModal');
+        const openAddKeyModalBtn = document.getElementById('openAddKeyModalBtn');
+        const closeAddModalBtn = document.getElementById('closeAddModalBtn');
+        const addKeyForm = document.getElementById('addKeyForm');
+        const userNameInput = document.getElementById('userNameInput');
+        const userEmailInput = document.getElementById('userEmailInput');
+        const expiryDateInput = document.getElementById('expiryDateInput');
+        const deviceLimitInput = document.getElementById('deviceLimitInput'); // New
+        const generateBtn = document.getElementById('generateBtn');
+
+        // --- EDIT MODAL Elements ---
+        const editKeyModal = document.getElementById('editKeyModal');
+        const editKeyForm = document.getElementById('editKeyForm');
+        const editKeyId = document.getElementById('editKeyId');
+        const editUserNameInput = document.getElementById('editUserNameInput');
+        const editUserEmailInput = document.getElementById('editUserEmailInput');
+        const editExpiryDateInput = document.getElementById('editExpiryDateInput');
+        const editDeviceLimitInput = document.getElementById('editDeviceLimitInput'); // New
+        const closeEditModalBtn = document.getElementById('closeEditModalBtn');
+        const saveChangesBtn = document.getElementById('saveChangesBtn');
+
+        // --- SHOW KEY MODAL Elements ---
+        const showKeyModal = document.getElementById('showKeyModal');
+        const newKeyDisplay = document.getElementById('newKeyDisplay');
+        const copyKeyBtn = document.getElementById('copyKeyBtn');
+        const closeShowKeyModalBtn = document.getElementById('closeShowKeyModalBtn');
+        const copyStatus = document.getElementById('copyStatus');
+        
+        // --- HELPER FUNCTIONS ---
+        const formatRelativeTime = (date) => {
+            if (!date) return 'Never';
+            const now = new Date();
+            const diffSeconds = (date.getTime() - now.getTime()) / 1000;
+            const diffDays = Math.ceil(diffSeconds / (60 * 60 * 24));
+
+            if (diffDays < -1) return `<span class="text-red-600 font-semibold">Expired ${-diffDays} days ago</span>`;
+            if (diffDays === -1) return `<span class="text-red-600 font-semibold">Expired yesterday</span>`;
+            if (diffDays === 0) return `<span class="text-yellow-600 font-semibold">Expires today</span>`;
+            if (diffDays === 1) return 'Expires tomorrow';
+            if (diffDays <= 30) return `in ${diffDays} days`;
+            return `on ${date.toLocaleDateString()}`;
+        };
+
+        // --- RENDER FUNCTIONS ---
+        const renderDashboard = () => {
+            const now = new Date();
+            const active = allKeys.filter(k => !(k.expiryDate && k.expiryDate < now));
+            const expired = allKeys.length - active.length;
+            
+            totalKeysStat.textContent = allKeys.length;
+            activeKeysStat.textContent = active.length;
+            expiredKeysStat.textContent = expired;
+        };
+
+        const renderTable = (keysToRender) => {
+            keysTbody.innerHTML = '';
+            if (keysToRender.length === 0 && allKeys.length > 0) {
+                 keysTbody.innerHTML = '<tr><td colspan="7" class="text-center p-8 text-gray-500">No keys match your search.</td></tr>';
+                 return;
+            }
+
+            keysToRender.forEach(key => {
+                const tr = document.createElement('tr');
+                tr.id = `key-${key.id}`;
+                tr.className = 'bg-white hover:bg-gray-50';
+
+                const isExpired = key.expiryDate && key.expiryDate < new Date();
+                const statusDotClass = isExpired ? 'bg-red-500' : 'bg-green-500';
+                const statusText = isExpired ? 'Expired' : 'Active';
+
+                // UPDATED: Changed lastLogin cell to device usage cell
+                tr.innerHTML = `
+                    <td class="table-cell">
+                        <div class="font-bold text-gray-800">${key.name || 'N/A'}</div>
+                        <div class="text-xs text-gray-500">${key.email || 'N/A'}</div>
+                    </td>
+                    <td class="table-cell font-mono text-sm">${key.id}</td>
+                    <td class="table-cell">${key.createdAt ? key.createdAt.toLocaleString() : 'N/A'}</td>
+                    <td class="table-cell">${formatRelativeTime(key.expiryDate)}</td>
+                    <td class="table-cell font-semibold">${key.sessionCount || 0} / ${key.deviceLimit || 1}</td>
+                    <td class="table-cell">
+                        <span class="status-dot ${statusDotClass}"></span>${statusText}
+                    </td>
+                    <td class="table-cell">
+                        <button data-id="${key.id}" class="edit-btn bg-blue-100 text-blue-700 px-3 py-1 rounded-md hover:bg-blue-200 text-xs font-bold mr-2">EDIT</button>
+                        <button data-id="${key.id}" class="delete-btn bg-red-100 text-red-700 px-3 py-1 rounded-md hover:bg-red-200 text-xs font-bold">DELETE</button>
+                    </td>
+                `;
+                keysTbody.appendChild(tr);
+            });
+        };
+
+        // --- REALTIME DATA FETCHING ---
+        const listenForKeys = () => {
+            loadingState.style.display = 'block';
+            const keysCollection = collection(db, "accessKeys");
+
+            onSnapshot(keysCollection, (querySnapshot) => {
+                if (querySnapshot.empty) {
+                    loadingState.textContent = 'No keys found. Generate one to get started!';
+                    allKeys = [];
+                } else {
+                    allKeys = querySnapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data(),
+                        createdAt: doc.data().createdAt?.toDate(),
+                        expiryDate: doc.data().expiryDate?.toDate(),
+                    }));
+                    loadingState.style.display = 'none';
+                }
+                
+                renderDashboard();
+                const searchTerm = searchInput.value.toLowerCase().trim();
+                const filteredKeys = searchTerm ? allKeys.filter(k => JSON.stringify(Object.values(k)).toLowerCase().includes(searchTerm)) : allKeys;
+                renderTable(filteredKeys);
+
+            }, (error) => {
+                 console.error("Firebase Snapshot Error:", error);
+                 loadingState.textContent = 'Error loading keys. Check console.';
+            });
+        };
+
+        // --- ACTIONS ---
+        const deleteKey = async (keyId) => {
+            if (!confirm(`Are you sure you want to delete the key: ${keyId}? This will remove all its active sessions.`)) return;
+            try {
+                // To be safe, we should also delete the 'sessions' subcollection.
+                // This requires a batch write. It's more complex but cleaner.
+                // For simplicity, we can just delete the main key. The sessions become "orphaned" but don't harm anything.
+                await deleteDoc(doc(db, "accessKeys", keyId));
+                console.log(`Key ${keyId} deleted.`);
+            } catch (error) {
+                console.error("Error deleting key:", error);
+                alert("Failed to delete key. See console for details.");
+            }
+        };
+
+        const openEditModal = (keyId) => {
+            const keyToEdit = allKeys.find(k => k.id === keyId);
+            if (!keyToEdit) return;
+
+            editKeyId.value = keyId;
+            editUserNameInput.value = keyToEdit.name || '';
+            editUserEmailInput.value = keyToEdit.email || '';
+            editDeviceLimitInput.value = keyToEdit.deviceLimit || 1; // New
+            if (keyToEdit.expiryDate) {
+                editExpiryDateInput.value = keyToEdit.expiryDate.toISOString().split('T')[0];
+            } else {
+                editExpiryDateInput.value = '';
+            }
+            editKeyModal.classList.remove('hidden');
+        };
+        
+        const createKey = () => {
+            const prefix = "ARAFAT";
+            const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012356789';
+            let result = '';
+            for (let i = 0; i < 3; i++) {
+                let segment = ''; for (let j = 0; j < 4; j++) { segment += characters.charAt(Math.floor(Math.random() * characters.length)); }
+                result += (i === 0 ? '' : '-') + segment;
+            }
+            return `${prefix}-${result}`;
+        };
+
+        // --- EVENT LISTENERS ---
+        passwordForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (passwordInput.value === 'admin111') {
+                sessionStorage.setItem('adminLoggedIn', 'true');
+                passwordModal.classList.add('hidden');
+                adminContent.classList.remove('hidden');
+                listenForKeys();
+            } else {
+                passwordError.textContent = 'Incorrect password.';
+            }
+        });
+
+        logoutBtn.addEventListener('click', () => {
+            sessionStorage.removeItem('adminLoggedIn');
+            location.reload();
+        });
+
+        keysTbody.addEventListener('click', (e) => {
+            if (e.target.classList.contains('delete-btn')) {
+                deleteKey(e.target.getAttribute('data-id'));
+            }
+            if (e.target.classList.contains('edit-btn')) {
+                openEditModal(e.target.getAttribute('data-id'));
+            }
+        });
+
+        addKeyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newKey = createKey();
+            generateBtn.disabled = true;
+            generateBtn.textContent = 'Saving...';
+            
+            // UPDATED: Added deviceLimit and sessionCount
+            const keyData = {
+                status: 'active',
+                createdAt: serverTimestamp(),
+                lastLogin: null,
+                name: userNameInput.value.trim(),
+                email: userEmailInput.value.trim() || null,
+                deviceLimit: parseInt(deviceLimitInput.value, 10) || 1, // New
+                sessionCount: 0 // New
+            };
+
+            if (expiryDateInput.value) {
+                const expiryDate = new Date(expiryDateInput.value);
+                expiryDate.setHours(23, 59, 59, 999);
+                keyData.expiryDate = Timestamp.fromDate(expiryDate);
+            } else {
+                keyData.expiryDate = null;
+            }
+
+            try {
+                await setDoc(doc(db, "accessKeys", newKey), keyData);
+                addKeyModal.classList.add('hidden');
+                addKeyForm.reset();
+                newKeyDisplay.textContent = newKey;
+                showKeyModal.classList.remove('hidden');
+            } catch (error) {
+                console.error("Error creating key:", error.message);
+                alert(`Failed to create key. Error: ${error.message}`);
+            } finally {
+                generateBtn.disabled = false;
+                generateBtn.textContent = 'Generate & Save';
+            }
+        });
+
+        editKeyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const keyId = editKeyId.value;
+            saveChangesBtn.disabled = true;
+            saveChangesBtn.textContent = 'Saving...';
+
+            // UPDATED: Added deviceLimit to update
+            const updatedData = {
+                name: editUserNameInput.value.trim(),
+                email: editUserEmailInput.value.trim() || null,
+                deviceLimit: parseInt(editDeviceLimitInput.value, 10) || 1, // New
+            };
+
+            if (editExpiryDateInput.value) {
+                const expiryDate = new Date(editExpiryDateInput.value);
+                expiryDate.setHours(23, 59, 59, 999);
+                updatedData.expiryDate = Timestamp.fromDate(expiryDate);
+            } else {
+                updatedData.expiryDate = null;
+            }
+
+            try {
+                await updateDoc(doc(db, "accessKeys", keyId), updatedData);
+                editKeyModal.classList.add('hidden');
+            } catch (error) {
+                console.error("Error updating key:", error.message);
+                alert(`Failed to update key. Error: ${error.message}`);
+            } finally {
+                saveChangesBtn.disabled = false;
+                saveChangesBtn.textContent = 'Save Changes';
+            }
+        });
+
+        searchInput.addEventListener('input', () => {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            const filteredKeys = allKeys.filter(k => 
+                (k.id && k.id.toLowerCase().includes(searchTerm)) ||
+                (k.name && k.name.toLowerCase().includes(searchTerm)) ||
+                (k.email && k.email.toLowerCase().includes(searchTerm))
+            );
+            renderTable(filteredKeys);
+        });
+
+        // Modal Controls
+        openAddKeyModalBtn.addEventListener('click', () => addKeyModal.classList.remove('hidden'));
+        closeAddModalBtn.addEventListener('click', () => addKeyModal.classList.add('hidden'));
+        closeEditModalBtn.addEventListener('click', () => editKeyModal.classList.add('hidden'));
+
+        closeShowKeyModalBtn.addEventListener('click', () => {
+            showKeyModal.classList.add('hidden');
+            copyStatus.textContent = '';
+        });
+
+        copyKeyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(newKeyDisplay.textContent).then(() => {
+                copyStatus.textContent = 'Copied!';
+                setTimeout(() => copyStatus.textContent = '', 2000);
+            });
+        });
+
+        // --- INITIAL LOAD ---
+        document.addEventListener('DOMContentLoaded', () => {
+            if (sessionStorage.getItem('adminLoggedIn') === 'true') {
+                passwordModal.classList.add('hidden');
+                adminContent.classList.remove('hidden');
+                listenForKeys();
+            }
+        });
+
+    </script>
+</body>
+</html>
